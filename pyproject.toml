@@ -113,8 +113,10 @@ ignore = [
 "src/endpoints/metrics/drift/kolmogorov_smirnov_streaming.py" = ["RUF001", "RUF002", "RUF003", "TRY301"]
 "src/endpoints/metrics/drift/jensen_shannon.py" = ["TRY300", "TRY301"]
 "src/endpoints/metrics/drift/compare_means.py" = ["C901", "TRY301"]
+"src/service/config/*.py" = ["FBT001", "FBT002", "FBT003", "PLR0913"]  # Feature flags use boolean params by design
 # === TEST FILES ===
 "tests/**" = ["S101", "PT019", "SLF001"]  # Common test-specific ignores
+"tests/service/config/*.py" = ["ANN", "D", "FBT", "PLR2004", "PLC0415"]  # Feature flag tests: relaxed style
 "tests/service/data/storage/maria/*.py" = ["ANN", "PLR2004", "ARG002"]  # Pytest style: no test method annotations, exact assertion values, setup-only fixtures
 "tests/core/metrics/drift/test_greenwald_khanna_quantile_sketch.py" = ["PLR2004", "RUF001", "RUF002", "RUF003"]
 "tests/core/metrics/test_fairness.py" = ["N803", "N806"]
