@@ -1,1 +1,1 @@
-"""Feature flag configuration for runtime endpoint gating."""
+"""Feature flag configuration for endpoint gating."""
