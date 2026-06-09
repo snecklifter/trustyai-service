@@ -82,26 +82,18 @@ def get_storage_interface() -> MariaDBStorage | PVCStorage:
                 "DATABASE_NAME"
             )
 
-            # Validate required parameters are present
-            missing_params = []
+            # Validate required parameters before constructing MariaDBStorage
+            missing = []
             if not user:
-                missing_params.append(
-                    "DATABASE_USERNAME or QUARKUS_DATASOURCE_USERNAME"
-                )
+                missing.append("DATABASE_USERNAME or QUARKUS_DATASOURCE_USERNAME")
             if not password:
-                missing_params.append(
-                    "DATABASE_PASSWORD or QUARKUS_DATASOURCE_PASSWORD"
-                )
+                missing.append("DATABASE_PASSWORD or QUARKUS_DATASOURCE_PASSWORD")
             if not host:
-                missing_params.append("DATABASE_HOST or DATABASE_SERVICE")
+                missing.append("DATABASE_HOST or DATABASE_SERVICE")
             if not database:
-                missing_params.append("DATABASE_DATABASE or DATABASE_NAME")
-
-            if missing_params:
-                msg = (
-                    f"MariaDB storage requires the following environment variables: "
-                    f"{', '.join(missing_params)}"
-                )
+                missing.append("DATABASE_DATABASE or DATABASE_NAME")
+            if missing:
+                msg = f"MariaDB storage requires environment variables: {', '.join(missing)}"
                 raise ValueError(msg)
 
             ssl_ca = os.environ.get("DATABASE_TLS_CA_CERT", "/etc/tls/db/ca.crt")
