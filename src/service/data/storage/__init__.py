@@ -84,9 +84,13 @@ def get_storage_interface() -> MariaDBStorage | PVCStorage:
             # Validate required parameters are present
             missing_params = []
             if not user:
-                missing_params.append("DATABASE_USERNAME or QUARKUS_DATASOURCE_USERNAME")
+                missing_params.append(
+                    "DATABASE_USERNAME or QUARKUS_DATASOURCE_USERNAME"
+                )
             if not password:
-                missing_params.append("DATABASE_PASSWORD or QUARKUS_DATASOURCE_PASSWORD")
+                missing_params.append(
+                    "DATABASE_PASSWORD or QUARKUS_DATASOURCE_PASSWORD"
+                )
             if not host:
                 missing_params.append("DATABASE_HOST or DATABASE_SERVICE")
             if not database:

@@ -1,0 +1,39 @@
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: trustyai-service-python
+  namespace: trustyai-build
+spec:
+  source:
+    type: Git
+    git:
+      uri: https://github.com/trustyai-explainability/trustyai-service.git
+      ref: integration/all-open-prs
+    contextDir: .
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Containerfile
+      buildArgs:
+        - name: EXTRAS
+          value: "mariadb,eval"
+        - name: BUILD_DATE
+          value: "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        - name: VCS_REF
+          value: "main"
+  output:
+    to:
+      kind: DockerImage
+      name: quay.io/rh-ee-sudsinha/trustyai-service-python:latest
+    pushSecret:
+      name: quay-push-secret
+  triggers:
+    - type: ConfigChange
+  resources:
+    limits:
+      cpu: "1"
+      memory: 2Gi
+    requests:
+      cpu: "500m"
+      memory: 1Gi

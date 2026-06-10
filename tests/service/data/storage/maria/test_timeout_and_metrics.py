@@ -126,18 +126,20 @@ class TestPrometheusMetrics:
 
         migrator = PVCToDBMigrator(mock_maria_storage, pvc_folder=str(tmp_path))
 
-        # Get initial metric values
-        initial_files_total = migration_files_total._value._value
-        initial_files_success = migration_files_success._value._value
-        initial_rows_total = migration_rows_total._value._value
+        # Get initial metric values using public API
+        from prometheus_client import REGISTRY
+
+        initial_files_total = REGISTRY.get_sample_value("trustyai_migration_files_total") or 0
+        initial_files_success = REGISTRY.get_sample_value("trustyai_migration_files_success") or 0
+        initial_rows_total = REGISTRY.get_sample_value("trustyai_migration_rows_total") or 0
 
         # Run migration
         await migrator.migrate()
 
         # Verify metrics were incremented
-        assert migration_files_total._value._value == initial_files_total + 1
-        assert migration_files_success._value._value == initial_files_success + 1
-        assert migration_rows_total._value._value == initial_rows_total + 2  # 2 rows
+        assert REGISTRY.get_sample_value("trustyai_migration_files_total") == initial_files_total + 1
+        assert REGISTRY.get_sample_value("trustyai_migration_files_success") == initial_files_success + 1
+        assert REGISTRY.get_sample_value("trustyai_migration_rows_total") == initial_rows_total + 2  # 2 rows
 
     @pytest.mark.asyncio
     async def test_metrics_incremented_on_failed_file(
@@ -172,11 +174,13 @@ class TestPrometheusMetrics:
 
         migrator = PVCToDBMigrator(mock_maria_storage, pvc_folder=str(tmp_path))
 
-        # Get initial metric value
-        initial_files_failed = migration_files_failed._value._value
+        # Get initial metric value using public API
+        from prometheus_client import REGISTRY
+
+        initial_files_failed = REGISTRY.get_sample_value("trustyai_migration_files_failed") or 0
 
         # Run migration (should handle error gracefully)
         await migrator.migrate()
 
         # Verify failed counter was incremented
-        assert migration_files_failed._value._value == initial_files_failed + 1
+        assert REGISTRY.get_sample_value("trustyai_migration_files_failed") == initial_files_failed + 1

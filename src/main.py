@@ -363,6 +363,18 @@ async def readiness_probe() -> JSONResponse:
                             if response is not None:
                                 return response
                             # Migration complete - proceed to ready state
+                        else:
+                            # No migration status row exists yet - migration hasn't started
+                            # Treat as in-progress to block readiness
+                            _migration_status_cache["status"] = MIGRATION_STATUS_IN_PROGRESS
+                            _migration_status_cache["timestamp"] = current_time
+                            return JSONResponse(
+                                content={
+                                    "status": "not_ready",
+                                    "reason": "Migration status not initialized",
+                                },
+                                status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+                            )
 
             except Exception as e:
                 # If we can't check migration status, assume not ready
