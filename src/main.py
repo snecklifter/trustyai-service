@@ -366,7 +366,9 @@ async def readiness_probe() -> JSONResponse:
                         else:
                             # No migration status row exists yet - migration hasn't started
                             # Treat as in-progress to block readiness
-                            _migration_status_cache["status"] = MIGRATION_STATUS_IN_PROGRESS
+                            _migration_status_cache["status"] = (
+                                MIGRATION_STATUS_IN_PROGRESS
+                            )
                             _migration_status_cache["timestamp"] = current_time
                             return JSONResponse(
                                 content={
@@ -461,7 +463,11 @@ async def run_server() -> None:
     # Optional HTTPS (direct access on bind)
     if tls_config:
         # HTTPS on bind (external access)
-        config.bind = [f"{host_https}:{ssl_port}"]
+        config.bind = [
+            f"{host_https}:{8443}",
+            f"{host_https}:{9443}",
+            f"{host_https}:{4443}",
+        ]
         config.certfile = tls_config["ssl_certfile"]
         config.keyfile = tls_config["ssl_keyfile"]
         # HTTP on insecure_bind (health probes and kube-rbac-proxy)
