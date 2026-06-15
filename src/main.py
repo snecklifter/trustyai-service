@@ -387,18 +387,16 @@ async def run_server() -> None:
 
     # Configure server settings
     host_https = "0.0.0.0"  # noqa: S104  # intentional: Kubernetes service binding
-    host_http = (
-        "127.0.0.1"  # Keep loopback-only for security (kube-rbac-proxy forwards here)
-    )
+    host_http = "0.0.0.0"  # noqa: S104  # intentional: Kubernetes health probes
     http_port = int(os.getenv("HTTP_PORT", "8080"))
     ssl_port = int(os.getenv("SSL_PORT", "4443"))
 
     # Create hypercorn config
     config = Config()
 
-    # HTTP for kube-rbac-proxy (plain HTTP on insecure_bind)
+    # HTTP on insecure_bind (health probes and kube-rbac-proxy)
     config.insecure_bind = [f"{host_http}:{http_port}"]
-    logger.info("Binding HTTP on %s:%s for kube-rbac-proxy", host_http, http_port)
+    logger.info("Binding HTTP on %s:%s for health probes", host_http, http_port)
 
     # Configure for HTTP/1.1 compatibility and proper keep-alive
     config.h11_max_incomplete_size = 16 * 1024 * 1024  # 16MB for large requests
