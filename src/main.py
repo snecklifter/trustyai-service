@@ -26,16 +26,13 @@ from src.endpoints.data.data_upload import router as data_upload_router
 from src.endpoints.explainers.global_explainer import router as explainers_global_router
 from src.endpoints.explainers.local_explainer import router as explainers_local_router
 from src.endpoints.metadata import router as metadata_router
-from src.endpoints.metrics.batch_mean import router as batch_mean_router
 from src.endpoints.metrics.drift.compare_means import (
     router as drift_comparemeans_router,
 )
 from src.endpoints.metrics.drift.kolmogorov_smirnov import router as drift_kstest_router
-from src.endpoints.metrics.drift.kolmogorov_smirnov_streaming import (
-    router as drift_ksteststreaming_router,
-)
 from src.endpoints.metrics.fairness.group.dir import router as dir_router
 from src.endpoints.metrics.fairness.group.spd import router as spd_router
+from src.endpoints.metrics.identity.identity_endpoint import router as identity_router
 from src.endpoints.metrics.metrics_info import router as metrics_info_router
 
 # Middleware
@@ -45,11 +42,6 @@ from src.service.data.storage.maria.pvc_migration import (
     MIGRATION_STATUS_FAILED,
     MIGRATION_STATUS_IN_PROGRESS,
     MIGRATION_STATUS_PARTIAL,
-)
-from src.service.health_checks import (
-    STATUS_OK,
-    perform_liveness_checks,
-    perform_readiness_checks,
 )
 from src.service.prometheus.shared_prometheus_scheduler import (
     get_shared_prometheus_scheduler,
@@ -172,12 +164,6 @@ app.include_router(
         "Drift Metrics: KSTest",
     ],
 )
-app.include_router(
-    drift_ksteststreaming_router,
-    tags=[
-        "Drift Metrics: KSTestStreaming",
-    ],
-)
 
 app.include_router(explainers_global_router, tags=["Explainers: Global"])
 app.include_router(explainers_local_router, tags=["Explainers: Local"])
@@ -185,7 +171,7 @@ app.include_router(
     spd_router,
     tags=["Fairness Metrics: Group: Statistical Parity Difference"],
 )
-app.include_router(batch_mean_router, tags=["Metrics: Batch Mean"])
+app.include_router(identity_router, tags=["Identity Endpoint"])
 app.include_router(metadata_router, tags=["Service Metadata"])
 app.include_router(metrics_info_router, tags=["Metrics Information Endpoint"])
 
@@ -212,34 +198,6 @@ async def root() -> dict[str, str]:
     :return: Dictionary with welcome message
     """
     return {"message": "Welcome to TrustyAI Explainability Service"}
-
-
-@app.get("/q/health")
-async def general_health() -> JSONResponse:
-    """General health endpoint (optional).
-
-    Combines readiness and liveness checks for comprehensive health status.
-    Useful for debugging and manual health checks.
-
-    :return: JSON response with status ("healthy" or "unhealthy")
-             HTTP 200 if healthy, HTTP 503 if unhealthy
-    """
-    readiness_status, readiness_checks = perform_readiness_checks()
-    liveness_status, liveness_checks = perform_liveness_checks()
-
-    # Overall status is healthy only if both readiness and liveness pass
-    is_healthy = readiness_status == STATUS_OK and liveness_status == STATUS_OK
-
-    response_body = {
-        "status": "healthy" if is_healthy else "unhealthy",
-        "checks": {
-            "readiness": readiness_checks,
-            "liveness": liveness_checks,
-        },
-    }
-
-    status_code = HTTPStatus.OK if is_healthy else HTTPStatus.SERVICE_UNAVAILABLE
-    return JSONResponse(content=response_body, status_code=status_code)
 
 
 @app.get("/q/metrics")
@@ -288,12 +246,11 @@ async def readiness_probe() -> JSONResponse:
 
     Blocks pod readiness if DATABASE_ATTEMPT_MIGRATION is enabled and migration
     is still in progress. This ensures the service doesn't receive traffic until
-    data migration completes. Also performs general health checks.
+    data migration completes.
 
-    :return: JSON response with status ("ready" or "not_ready")
-             HTTP 200 if ready, HTTP 503 if not ready
+    :return: JSON response indicating service is ready (200) or not ready (503)
     """
-    # Check if migration is required (priority check - blocks everything if migrating)
+    # Check if migration is required
     storage_format = os.environ.get("SERVICE_STORAGE_FORMAT", "PVC")
 
     # Validate storage format
@@ -364,16 +321,12 @@ async def readiness_probe() -> JSONResponse:
                                 return response
                             # Migration complete - proceed to ready state
                         else:
-                            # No migration status row exists yet - migration hasn't started
-                            # Treat as in-progress to block readiness
-                            _migration_status_cache["status"] = (
-                                MIGRATION_STATUS_IN_PROGRESS
-                            )
-                            _migration_status_cache["timestamp"] = current_time
+                            # No migration row exists yet - migration not started
+                            # Treat as not ready to prevent traffic before migration begins
                             return JSONResponse(
                                 content={
                                     "status": "not_ready",
-                                    "reason": "Migration status not initialized",
+                                    "reason": "Migration not started yet",
                                 },
                                 status_code=HTTPStatus.SERVICE_UNAVAILABLE,
                             )
@@ -390,14 +343,8 @@ async def readiness_probe() -> JSONResponse:
                     status_code=HTTPStatus.SERVICE_UNAVAILABLE,
                 )
 
-    # No migration required or migration completed successfully - proceed to general health checks
-    status, checks = perform_readiness_checks()
-    is_ready = status == STATUS_OK
-
-    response_body = {"status": "ready" if is_ready else "not_ready", "details": checks}
-
-    status_code = HTTPStatus.OK if is_ready else HTTPStatus.SERVICE_UNAVAILABLE
-    return JSONResponse(content=response_body, status_code=status_code)
+    # No migration required or migration completed successfully
+    return JSONResponse(content={"status": "ready"}, status_code=HTTPStatus.OK)
 
 
 # Liveness probe endpoint
@@ -405,18 +352,9 @@ async def readiness_probe() -> JSONResponse:
 async def liveness_probe() -> JSONResponse:
     """Kubernetes liveness probe endpoint.
 
-    Lightweight check - if we can respond, we're alive.
-
-    :return: JSON response with status ("alive")
-             HTTP 200 if alive
+    :return: JSON response indicating service is alive
     """
-    status, checks = perform_liveness_checks()
-    is_alive = status == STATUS_OK
-
-    response_body = {"status": "alive" if is_alive else "dead", "details": checks}
-
-    status_code = HTTPStatus.OK if is_alive else HTTPStatus.SERVICE_UNAVAILABLE
-    return JSONResponse(content=response_body, status_code=status_code)
+    return JSONResponse(content={"status": "live"}, status_code=HTTPStatus.OK)
 
 
 def get_tls_config() -> dict[str, Any] | None:
@@ -449,12 +387,18 @@ async def run_server() -> None:
 
     # Configure server settings
     host_https = "0.0.0.0"  # noqa: S104  # intentional: Kubernetes service binding
-    host_http = "0.0.0.0"  # noqa: S104  # intentional: Kubernetes health probes
+    host_http = (
+        "127.0.0.1"  # Keep loopback-only for security (kube-rbac-proxy forwards here)
+    )
     http_port = int(os.getenv("HTTP_PORT", "8080"))
     ssl_port = int(os.getenv("SSL_PORT", "4443"))
 
     # Create hypercorn config
     config = Config()
+
+    # HTTP for kube-rbac-proxy (plain HTTP on insecure_bind)
+    config.insecure_bind = [f"{host_http}:{http_port}"]
+    logger.info("Binding HTTP on %s:%s for kube-rbac-proxy", host_http, http_port)
 
     # Configure for HTTP/1.1 compatibility and proper keep-alive
     config.h11_max_incomplete_size = 16 * 1024 * 1024  # 16MB for large requests
@@ -462,23 +406,12 @@ async def run_server() -> None:
 
     # Optional HTTPS (direct access on bind)
     if tls_config:
-        # HTTPS on bind (external access)
-        config.bind = [
-            f"{host_https}:{8443}",
-            f"{host_https}:{9443}",
-            f"{host_https}:{4443}",
-        ]
+        config.bind = [f"{host_https}:{ssl_port}"]
         config.certfile = tls_config["ssl_certfile"]
         config.keyfile = tls_config["ssl_keyfile"]
-        # HTTP on insecure_bind (health probes and kube-rbac-proxy)
-        config.insecure_bind = [f"{host_http}:{http_port}"]
         logger.info("Binding HTTPS on %s:%s for direct access", host_https, ssl_port)
-        logger.info("Binding HTTP on %s:%s for health probes", host_http, http_port)
         logger.info("TrustyAI service running with dual HTTP/HTTPS protocol support")
     else:
-        # HTTP only on bind (no TLS available)
-        config.bind = [f"{host_http}:{http_port}"]
-        logger.info("Binding HTTP on %s:%s for health probes", host_http, http_port)
         logger.info("TLS certificates not found - running HTTP only")
 
     # Configure logging

@@ -47,8 +47,9 @@ DEFAULT_PVC_FOLDER = "/inputs"  # Default PVC mount path
 MIGRATION_COMPLETE_MESSAGE = "Migration complete, the PVC is now safe to remove."
 
 # Prometheus metrics for migration observability
-migration_files_total = Counter(
-    "trustyai_migration_files_total",
+# Note: Prometheus automatically adds _total suffix to Counter metric names
+migration_files = Counter(
+    "trustyai_migration_files",
     "Total number of HDF5 files discovered for migration",
 )
 migration_files_success = Counter(
@@ -59,8 +60,8 @@ migration_files_failed = Counter(
     "trustyai_migration_files_failed",
     "Number of HDF5 files that failed to migrate",
 )
-migration_rows_total = Counter(
-    "trustyai_migration_rows_total",
+migration_rows = Counter(
+    "trustyai_migration_rows",
     "Total number of data rows migrated from PVC to MariaDB",
 )
 
@@ -135,17 +136,18 @@ class PVCToDBMigrator:
             "STORAGE_DATA_FOLDER", DEFAULT_PVC_FOLDER
         )
 
-        # Validate batch size from environment or parameter
+        # Validate and set batch size
         batch_size_value = batch_size or int(
             os.environ.get("MIGRATION_BATCH_SIZE", str(DEFAULT_BATCH_SIZE))
         )
         if batch_size_value <= 0:
             msg = (
                 f"MIGRATION_BATCH_SIZE must be > 0, got {batch_size_value}. "
-                f"Check MIGRATION_BATCH_SIZE environment variable or constructor parameter."
+                f"Check MIGRATION_BATCH_SIZE environment variable or batch_size parameter."
             )
             raise ValueError(msg)
         self.batch_size = batch_size_value
+
         self._migration_id: int | None = None
 
     def _create_migration_tables(self) -> None:
@@ -173,13 +175,14 @@ class PVCToDBMigrator:
     def _start_migration_tracking(self, total_files: int) -> int:
         """Create or resume a migration tracking record and return its ID.
 
-        If an IN_PROGRESS migration already exists, resume it instead of creating a new one.
+        Checks for an existing IN_PROGRESS migration and resumes it if found,
+        otherwise creates a new migration tracking record.
 
         :param total_files: Total number of HDF5 files to migrate
         :return: Migration ID for tracking this migration run
         """
         with self.connection_manager as (_conn, cursor):
-            # Check for existing in-progress migration
+            # Check for existing IN_PROGRESS migration to resume
             cursor.execute(
                 "SELECT id, total_files FROM trustyai_migration_status "
                 "WHERE migration_type=? AND status=? "
@@ -189,7 +192,6 @@ class PVCToDBMigrator:
             result = cursor.fetchone()
 
             if result:
-                # Resume existing migration
                 migration_id = result[0]
                 logger.info(
                     "Resuming existing migration ID=%s (was in progress)",
@@ -197,7 +199,7 @@ class PVCToDBMigrator:
                 )
                 return migration_id
 
-            # No existing migration - create new one
+            # No existing IN_PROGRESS migration - create new one
             cursor.execute(
                 "INSERT INTO trustyai_migration_status "
                 "(migration_type, status, files_processed, total_files) "
@@ -521,7 +523,7 @@ class PVCToDBMigrator:
         """Write migrated data to MariaDB storage.
 
         :param dataset_name: Name for the dataset in MariaDB
-        :param data: Data array to write (ndarray)
+        :param data: Data array to write
         :param column_names: Column names for the dataset
         """
         # Ensure data is ndarray (MariaDB write_data expects ndarray, not list)
@@ -599,15 +601,14 @@ class PVCToDBMigrator:
                     self.batch_size,
                 )
 
-                # Handle empty datasets (0 rows)
+                # Handle empty datasets (0 rows) - skip migration and validation
                 if dataset_rows == 0:
-                    # Create metadata-only entry for empty dataset
-                    # This ensures validation succeeds and the dataset is tracked
-                    logger.info("  Dataset '%s' is empty (0 rows) - creating metadata only", dataset_name)
-                    # Create empty table reference (write_data with empty array would do this)
-                    await self.maria_storage.write_data(
-                        dataset_name, np.array([]).reshape(0, len(column_names)), column_names
+                    logger.info(
+                        "Dataset '%s' is empty (0 rows) - skipping migration",
+                        dataset_name,
                     )
+                    # No data to migrate, validation will pass trivially (0 == 0)
+                    # Continue to next dataset
                 else:
                     # Migrate in batches to avoid OOM on large datasets
                     start_idx = 0
@@ -651,16 +652,16 @@ class PVCToDBMigrator:
 
                         start_idx += self.batch_size
 
-                # POST-MIGRATION VALIDATION: Verify row count matches
-                validation_passed = await self._validate_migration(
-                    dataset_name, dataset_rows
-                )
-                if not validation_passed:
-                    msg = (
-                        f"Post-migration validation failed for dataset '{dataset_name}' "
-                        f"in file {hdf5_file.name}"
+                    # POST-MIGRATION VALIDATION: Verify row count matches
+                    validation_passed = await self._validate_migration(
+                        dataset_name, dataset_rows
                     )
-                    raise ValueError(msg)
+                    if not validation_passed:
+                        msg = (
+                            f"Post-migration validation failed for dataset '{dataset_name}' "
+                            f"in file {hdf5_file.name}"
+                        )
+                        raise ValueError(msg)
 
                 total_rows += dataset_rows
                 logger.info(
@@ -711,7 +712,7 @@ class PVCToDBMigrator:
             return
 
         # Step 4: Start migration tracking
-        migration_files_total.inc(len(hdf5_files))
+        migration_files.inc(len(hdf5_files))
         self._migration_id = self._start_migration_tracking(len(hdf5_files))
         files_processed = 0
         files_failed = 0
@@ -743,7 +744,7 @@ class PVCToDBMigrator:
 
                     # Update Prometheus metrics
                     migration_files_success.inc()
-                    migration_rows_total.inc(rows_migrated)
+                    migration_rows.inc(rows_migrated)
 
                 except Exception as file_error:
                     logger.exception(
