@@ -26,17 +26,17 @@ from src.endpoints.data.data_upload import router as data_upload_router
 from src.endpoints.explainers.global_explainer import router as explainers_global_router
 from src.endpoints.explainers.local_explainer import router as explainers_local_router
 from src.endpoints.metadata import router as metadata_router
-from src.endpoints.metrics.drift.approx_ks_test import (
-    router as drift_approxkstest_router,
-)
 from src.endpoints.metrics.drift.compare_means import (
     router as drift_comparemeans_router,
 )
-from src.endpoints.metrics.drift.fourier_mmd import router as drift_fouriermmd_router
 from src.endpoints.metrics.drift.jensen_shannon import (
     router as drift_jensenshannon_router,
 )
 from src.endpoints.metrics.drift.kolmogorov_smirnov import router as drift_kstest_router
+from src.endpoints.metrics.drift.kolmogorov_smirnov_streaming import (
+    router as drift_approxkstest_router,
+)
+from src.endpoints.metrics.drift.mmd import router as drift_mmd_router
 from src.endpoints.metrics.fairness.group.dir import router as dir_router
 from src.endpoints.metrics.fairness.group.spd import router as spd_router
 from src.endpoints.metrics.identity.identity_endpoint import router as identity_router
@@ -177,14 +177,16 @@ app.include_router(
     ],
 )
 app.include_router(
+    drift_mmd_router,
+    tags=[
+        "Drift Metrics: MMD",
+    ],
+)
+app.include_router(
     drift_kstest_router,
     tags=[
         "Drift Metrics: KSTest",
     ],
-)
-app.include_router(
-    drift_fouriermmd_router,
-    tags=["Drift Metrics: FourierMMD"],
 )
 app.include_router(
     drift_approxkstest_router,
