@@ -190,7 +190,9 @@ class DataSource:
             if metadata is None or input_data is None:
                 return pd.DataFrame()
 
-            tags_col = metadata_names.index("tags") if "tags" in metadata_names else -1
+            tags_col = (
+                list(metadata_names).index("tags") if "tags" in metadata_names else -1
+            )
             if tags_col < 0:
                 return pd.DataFrame()
 

@@ -447,9 +447,9 @@ class TestGetDataframeByTag:
         mock = Mock(spec=ModelData)
         mock.column_names = AsyncMock(
             return_value=(
-                ["feature1", "feature2"],
-                ["output"],
-                ["id", "iso_time", "unix_timestamp", "tags"],
+                np.array(["feature1", "feature2"]),
+                np.array(["output"]),
+                np.array(["id", "iso_time", "unix_timestamp", "tags"]),
             ),
         )
         mock.data = AsyncMock(
@@ -484,9 +484,9 @@ class TestGetDataframeByTag:
         mock = Mock(spec=ModelData)
         mock.column_names = AsyncMock(
             return_value=(
-                ["feature1"],
-                ["output"],
-                ["id", "iso_time", "unix_timestamp", "tags"],
+                np.array(["feature1"]),
+                np.array(["output"]),
+                np.array(["id", "iso_time", "unix_timestamp", "tags"]),
             ),
         )
         mock.data = AsyncMock(
@@ -516,7 +516,7 @@ class TestGetDataframeByTag:
         """Missing data returns empty DataFrame."""
         mock = Mock(spec=ModelData)
         mock.column_names = AsyncMock(
-            return_value=([], [], []),
+            return_value=(np.array([]), np.array([]), np.array([])),
         )
         mock.data = AsyncMock(return_value=(None, None, None))
         mock_model_data_class.return_value = mock
