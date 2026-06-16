@@ -174,6 +174,13 @@ register_if_enabled_with_group(
     "fairness_dir",
     "Fairness Metrics: Group: Disparate Impact Ratio",
 )
+register_if_enabled_with_group(
+    app,
+    spd_router,
+    "fairness",
+    "fairness_spd",
+    "Fairness Metrics: Group: Statistical Parity Difference",
+)
 app.include_router(
     drift_mmd_router,
     tags=[
